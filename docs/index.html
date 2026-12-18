@@ -14,6 +14,119 @@
   <meta property="og:url" content="https://slds-lmu.github.io/paper_2026_xai_feature_effects_code/">
   <meta property="og:image" content="https://slds-lmu.github.io/paper_2026_xai_feature_effects_code/static/images/error_graph_cropped.png">
   <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "ScholarlyArticle",
+  "headline": "Analyzing Error Sources in Global Feature Effect Estimation",
+  "name": "Analyzing Error Sources in Global Feature Effect Estimation",
+  "author": [
+    {
+      "@type": "Person",
+      "name": "Timo Heiß",
+      "identifier": "https://orcid.org/0009-0002-0392-4308",
+      "sameAs": "https://orcid.org/0009-0002-0392-4308",
+      "affiliation": [
+        {
+          "@type": "Organization",
+          "name": "LMU Munich"
+        },
+        {
+          "@type": "Organization",
+          "name": "Munich Center for Machine Learning (MCML)"
+        }
+      ]
+    },
+    {
+      "@type": "Person",
+      "name": "Coco Bögel",
+      "identifier": "https://orcid.org/0009-0002-0683-4957",
+      "sameAs": "https://orcid.org/0009-0002-0683-4957",
+      "affiliation": [
+        {
+          "@type": "Organization",
+          "name": "LMU Munich"
+        },
+        {
+          "@type": "Organization",
+          "name": "Munich Center for Machine Learning (MCML)"
+        }
+      ]
+    },
+    {
+      "@type": "Person",
+      "name": "Bernd Bischl",
+      "identifier": "https://orcid.org/0000-0001-6002-6980",
+      "sameAs": "https://orcid.org/0000-0001-6002-6980",
+      "affiliation": [
+        {
+          "@type": "Organization",
+          "name": "LMU Munich"
+        },
+        {
+          "@type": "Organization",
+          "name": "Munich Center for Machine Learning (MCML)"
+        }
+      ]
+    },
+    {
+      "@type": "Person",
+      "name": "Giuseppe Casalicchio",
+      "identifier": "https://orcid.org/0000-0001-5324-5966",
+      "sameAs": "https://orcid.org/0000-0001-5324-5966",
+      "affiliation": [
+        {
+          "@type": "Organization",
+          "name": "LMU Munich"
+        },
+        {
+          "@type": "Organization",
+          "name": "Munich Center for Machine Learning (MCML)"
+        }
+      ]
+    }
+  ],
+  "datePublished": "2026-11-17",
+  "abstract": "Global feature effects such as partial dependence (PD) and accumulated local effects (ALE) plots are widely used to interpret black-box models. However, they are only estimates of true underlying effects, and their reliability depends on multiple sources of error. Despite the popularity of global feature effects, these error sources are largely unexplored. In particular, the practically relevant question of whether to use training or holdout data to estimate feature effects remains unanswered. We address this gap by providing a systematic, estimator-level analysis that disentangles sources of bias and variance for PD and ALE. To this end, we derive a mean-squared-error decomposition that separates model bias, estimation bias, model variance, and estimation variance, and analyze their dependence on model characteristics, data selection, and sample size. We validate our theoretical findings through an extensive simulation study across multiple data-generating processes, learners, estimation strategies (training data, validation data, and cross-validation), and sample sizes. Our results reveal that, while using holdout data is theoretically the cleanest, potential biases arising from the training data are empirically negligible and dominated by the impact of the usually higher sample size. The estimation variance depends on both the presence of interactions and the sample size, with ALE being particularly sensitive to the latter. Cross-validation-based estimation is a promising approach that reduces the model variance component, particularly for overfitting models. Our analysis provides a principled explanation of the sources of error in feature effect estimates and offers concrete guidance on choosing estimation strategies when interpreting machine learning models.",
+  "keywords": [
+    "Interpretable Machine Learning",
+    "Feature Effects",
+    "Partial Dependence Plot",
+    "Accumulated Local Effects"
+  ],
+  "isPartOf": {
+    "@type": "Book",
+    "name": "Explainable Artificial Intelligence",
+    "isbn": [
+      "9783032454669",
+      "9783032454676"
+    ],
+    "isPartOf": {
+      "@type": "BookSeries",
+      "name": "Communications in Computer and Information Science"
+    }
+  },
+  "pageStart": "53",
+  "pageEnd": "77",
+  "publisher": {
+    "@type": "Organization",
+    "name": "Springer Nature Switzerland"
+  },
+  "identifier": {
+    "@type": "PropertyValue",
+    "propertyID": "DOI",
+    "value": "10.1007/978-3-032-45467-6_4"
+  },
+  "sameAs": [
+    "https://doi.org/10.1007/978-3-032-45467-6_4",
+    "https://link.springer.com/chapter/10.1007/978-3-032-45467-6_4",
+    "https://arxiv.org/abs/2603.15057"
+  ],
+  "url": "https://slds-lmu.github.io/paper_2026_xai_feature_effects_code/",
+  "image": "https://slds-lmu.github.io/paper_2026_xai_feature_effects_code/static/images/error_graph_cropped.png",
+  "award": "Best Student Paper Award, 4th World Conference on eXplainable Artificial Intelligence (XAI 2026)"
+}
+  </script>
   <link rel="canonical" href="https://slds-lmu.github.io/paper_2026_xai_feature_effects_code/">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">

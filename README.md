@@ -2,6 +2,8 @@
 
 This repository contains the full source code and results for the paper "Analyzing Error Sources in Global Feature Effect Estimation" by Timo Heiß, Coco Bögel, Bernd Bischl, and Giuseppe Casalicchio, accepted to the *4th World Conference on eXplainable Artificial Intelligence 2026*.
 
+**Project page:** https://slds-lmu.github.io/paper_2026_xai_feature_effects_code/ · **Paper:** [Springer](https://link.springer.com/chapter/10.1007/978-3-032-45467-6_4) · [arXiv](https://arxiv.org/abs/2603.15057)
+
 ## Important Materials (Quick Links)
 
 - hyperparameter configurations: [analyses/model_performance_analysis.ipynb](analyses/model_performance_analysis.ipynb)
