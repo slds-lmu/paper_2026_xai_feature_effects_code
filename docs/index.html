@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Analyzing Error Sources in Global Feature Effect Estimation</title>
+  <meta name="description" content="Where does the error in PD and ALE plots come from, and should you estimate them on training or holdout data? XAI 2026 Best Student Paper.">
+
+  <!-- Social preview. og:image MUST be an absolute URL or previews break. -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Analyzing Error Sources in Global Feature Effect Estimation">
+  <meta property="og:description" content="Where does the error in PD and ALE plots come from, and should you estimate them on training or holdout data? XAI 2026 Best Student Paper.">
+  <meta property="og:url" content="https://slds-lmu.github.io/paper_2026_xai_feature_effects_code/">
+  <meta property="og:image" content="https://slds-lmu.github.io/paper_2026_xai_feature_effects_code/static/images/error_graph_cropped.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://slds-lmu.github.io/paper_2026_xai_feature_effects_code/">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Newsreader:ital,opsz@0,6..72;1,6..72&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+  <!-- Runs before first paint so a stored theme choice never flashes the wrong
+       theme. With nothing stored, no attribute is set and the system decides. -->
+  <script>
+    try {
+      var t = localStorage.getItem('theme');
+      if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+    } catch (e) { /* private mode or blocked storage: fall back to the system setting */ }
+  </script>
+
+  <style>
+    /* ---- Theme tokens. Change --accent and --accent-dark to rebrand the page. ---- */
+    :root {
+      --bg: #fbfbfa;
+      --fg: #1a1a1a;
+      --muted: #5b5b5b;
+      --accent: #30854c;
+      --accent-dark: #246439;
+      --accent-soft: rgba(48, 133, 76, 0.12);
+      --border: #e7e7e4;
+      --card: #ffffff;
+      --code-bg: #1c1d22;
+      --code-fg: #e6e6e6;
+      --btn-bg: #1a1a1a;      /* primary button; must invert in dark mode */
+      --btn-fg: #ffffff;
+      /* Accent button carries a white label, so it needs 4.5:1 against white --
+         usually a notch darker than --accent. Verify before changing the hue. */
+      --accent-btn: #246439;
+      --fig-bg: #ffffff;
+    }
+
+    /* ---- Dark mode, three states ----
+       No stored choice  -> the system setting decides (the initial default).
+       Chose light       -> [data-theme="light"] blocks the media query below.
+       Chose dark        -> [data-theme="dark"] applies even on a light system.
+       The two dark blocks must declare identical values; edit them together.
+       For a light-only page, delete both blocks, the .theme-toggle rules,
+       the toggle button, the pre-paint script, and the toggle JS. */
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #14151a;
+        --fg: #ececec;
+        --muted: #a3a3a3;
+        --accent-soft: rgba(92, 184, 122, 0.14);
+        --accent: #4aa468;
+        --accent-dark: #5cb87a;
+        --accent-btn: #30854c;
+        --border: #2c2e36;
+        --card: #1b1d24;
+        --btn-bg: #ececec;
+        --btn-fg: #14151a;
+        --fig-bg: #f7f7f7;
+      }
+    }
+    :root[data-theme="dark"] {
+      --bg: #14151a;
+      --fg: #ececec;
+      --muted: #a3a3a3;
+      --accent-soft: rgba(92, 184, 122, 0.14);
+      --accent: #4aa468;
+      --accent-dark: #5cb87a;
+      --accent-btn: #30854c;
+      --border: #2c2e36;
+      --card: #1b1d24;
+      --btn-bg: #ececec;
+      --btn-fg: #14151a;
+      --fig-bg: #f7f7f7;
+    }
+
+    /* ---- Theme toggle ---- */
+    .theme-toggle {
+      position: fixed; top: 16px; right: 16px; z-index: 50;
+      width: 42px; height: 42px; border-radius: 50%;
+      display: grid; place-items: center; cursor: pointer;
+      background: var(--card); color: var(--fg);
+      border: 1px solid var(--border); font-size: 15px;
+      transition: transform 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    .theme-toggle:hover { transform: scale(1.08); border-color: var(--accent); color: var(--accent-dark); }
+    .theme-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    /* Show the icon for the theme the button switches TO. */
+    .theme-toggle .fa-sun { display: none; }
+    :root[data-theme="dark"] .theme-toggle .fa-sun { display: block; }
+    :root[data-theme="dark"] .theme-toggle .fa-moon { display: none; }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) .theme-toggle .fa-sun { display: block; }
+      :root:not([data-theme="light"]) .theme-toggle .fa-moon { display: none; }
+    }
+    @media (max-width: 720px) { .theme-toggle { width: 38px; height: 38px; top: 10px; right: 10px; } }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      color: var(--fg);
+      background: var(--bg);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container { max-width: 1020px; margin: 0 auto; padding: 0 24px; }
+    a { color: var(--accent-dark); }
+
+    /* ---- Hero ---- */
+    header.hero {
+      text-align: center;
+      padding: 72px 24px 40px;
+      border-bottom: 1px solid var(--border);
+      background: radial-gradient(1200px 400px at 50% -120px, var(--accent-soft), transparent 70%);
+    }
+    h1.title {
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: clamp(2.1rem, 5vw, 3.2rem);
+      line-height: 1.1;
+      margin: 0 0 10px;
+      font-weight: 600;
+    }
+    .subtitle {
+      font-size: clamp(1.05rem, 2.3vw, 1.35rem);
+      color: var(--muted);
+      max-width: 720px;
+      margin: 0 auto 28px;
+      font-weight: 400;
+    }
+    .authors { font-size: 1.02rem; max-width: 760px; margin: 0 auto 6px; }
+    .authors a { text-decoration: none; font-weight: 500; }
+    .authors a:hover { text-decoration: underline; }
+    .authors sup { color: var(--muted); font-weight: 600; }
+    .affil { color: var(--muted); font-size: 0.9rem; margin: 6px auto 0; max-width: 760px; }
+    .venue { color: var(--muted); font-size: 0.95rem; margin-bottom: 26px; }
+
+    .buttons { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 10px 20px; border-radius: 999px;
+      font-size: 0.95rem; font-weight: 600; text-decoration: none;
+      background: var(--btn-bg); color: var(--btn-fg); border: 1px solid var(--btn-bg);
+      transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease;
+    }
+    .btn:hover { transform: translateY(-2px); }
+    .btn.alt { background: var(--card); color: var(--fg); border-color: var(--border); }
+    .btn.alt:hover { border-color: var(--accent); color: var(--accent-dark); }
+    .btn.accent { background: var(--accent-btn); border-color: var(--accent-btn); color: #fff; }
+    .btn.accent:hover { background: var(--accent); border-color: var(--accent); }
+
+    /* ---- Sections ---- */
+    section { padding: 56px 0; border-bottom: 1px solid var(--border); scroll-margin-top: 24px; }
+    section:last-of-type { border-bottom: none; }
+    h2 {
+      font-family: 'Newsreader', Georgia, serif;
+      font-weight: 600; font-size: 1.9rem;
+      text-align: center; margin: 0 0 28px;
+    }
+    h3 { font-size: 1.15rem; margin: 26px 0 8px; }
+    .prose { font-size: 1.12rem; max-width: 880px; margin: 0 auto; }
+    .prose p { margin: 0 0 16px; }
+    .prose p:last-child { margin-bottom: 0; }
+
+    /* ---- Figures ---- */
+    figure { margin: 0; }
+    figure img {
+      width: 100%; height: auto; display: block;
+      border-radius: 12px; border: 1px solid var(--border);
+      background: var(--fig-bg); padding: 14px;
+    }
+    figcaption {
+      text-align: center; color: var(--muted); font-size: 0.92rem;
+      margin: 12px auto 0; max-width: 820px;
+    }
+    figcaption b { color: var(--fg); }
+    .fig-sm img { width: auto; max-width: 100%; max-height: 460px; margin: 0 auto; }
+
+    /* ---- Layout helpers ---- */
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+    .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    @media (max-width: 720px) { .grid2, .grid3 { grid-template-columns: 1fr; } }
+
+    /* ---- Highlight cards ---- */
+    .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    @media (max-width: 720px) { .cards { grid-template-columns: 1fr; } }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 22px; }
+    .card .ico {
+      width: 40px; height: 40px; border-radius: 10px;
+      display: grid; place-items: center; font-size: 18px;
+      background: var(--accent-soft); color: var(--accent-dark); margin-bottom: 12px;
+    }
+    .card h3 { margin: 0 0 6px; font-size: 1.05rem; }
+    .card p { margin: 0; color: var(--muted); font-size: 0.95rem; }
+
+    /* ---- Dimension / component grid (rename of the HEXACO grid) ---- */
+    .dims { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    @media (max-width: 720px) { .dims { grid-template-columns: 1fr; } }
+    .dim { border: 1px solid var(--border); border-radius: 12px; padding: 16px; background: var(--card); }
+    .dim .letter {
+      font-family: 'Newsreader', serif; font-size: 1.6rem; font-weight: 600;
+      color: var(--accent-dark); line-height: 1;
+    }
+    .dim .name { font-weight: 600; font-size: 0.95rem; margin: 6px 0 4px; }
+    .dim .desc { color: var(--muted); font-size: 0.88rem; }
+
+    /* ---- Pull quote / one-line thesis ---- */
+    .statement {
+      max-width: 880px; margin: 0 auto 30px; text-align: center;
+      background: linear-gradient(135deg, var(--accent-soft), transparent);
+      border: 1px solid var(--accent); border-radius: 16px; padding: 26px 30px;
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: clamp(1.4rem, 3vw, 2rem); font-weight: 600; line-height: 1.25;
+    }
+    .statement .turn { color: var(--accent-dark); }
+
+    /* ---- Code / BibTeX ---- */
+    pre {
+      background: var(--code-bg); color: var(--code-fg); border-radius: 12px;
+      padding: 20px; overflow-x: auto; font-size: 0.86rem; line-height: 1.5; margin: 0;
+    }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .code-block { position: relative; }
+    .copy-btn {
+      position: absolute; top: 12px; right: 12px;
+      display: inline-flex; align-items: center; gap: 6px;
+      background: rgba(255,255,255,0.1); color: var(--code-fg);
+      border: 1px solid rgba(255,255,255,0.2); border-radius: 8px;
+      padding: 6px 12px; font-size: 0.8rem; font-family: inherit; cursor: pointer;
+      transition: background 0.2s, border-color 0.2s;
+    }
+    .copy-btn:hover { background: rgba(255,255,255,0.18); }
+    .copy-btn.copied { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+    footer { text-align: center; padding: 40px 24px; color: var(--muted); font-size: 0.9rem; }
+    footer a { text-decoration: none; }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      * { transition: none !important; animation: none !important; }
+    }
+    /* ---- Page-specific additions ---- */
+    .award {
+      display: inline-flex; align-items: center; gap: 8px; margin-bottom: 18px;
+      padding: 6px 14px; border-radius: 999px; font-size: 0.88rem; font-weight: 600;
+      text-decoration: none; background: var(--accent-soft); color: var(--accent-dark);
+      border: 1px solid var(--accent);
+    }
+    .award:hover { text-decoration: underline; }
+    .eq {
+      max-width: 880px; margin: 24px auto; padding: 18px 22px; text-align: center;
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      font-family: 'Newsreader', Georgia, serif; font-size: clamp(1.05rem, 2.4vw, 1.3rem); line-height: 1.6;
+    }
+    .dims4 { grid-template-columns: repeat(2, 1fr); max-width: 880px; margin: 0 auto; }
+    @media (max-width: 720px) { .dims4 { grid-template-columns: 1fr; } }
+    .dims4 .letter { font-size: 1.3rem; margin-bottom: 6px; }
+    .dims .letter .fas { font-size: 1.2rem; }
+    h3.prose { margin-top: 36px; margin-bottom: 10px; font-size: 1.2rem; }
+    .callout {
+      display: flex; gap: 16px; align-items: flex-start; max-width: 880px; margin: 26px auto 0;
+      padding: 18px 22px; border-radius: 14px; text-decoration: none; color: var(--fg);
+      background: var(--card); border: 1px solid var(--border); border-left: 4px solid var(--accent);
+      transition: border-color 0.15s ease;
+    }
+    .callout:hover { border-color: var(--accent); }
+    .callout > .fas { color: var(--accent-dark); font-size: 1.2rem; margin-top: 4px; }
+    .callout-sub { color: var(--muted); font-size: 0.93rem; }
+    ul.limits { max-width: 880px; margin: 0 auto; padding-left: 0; list-style: none; }
+    ul.limits li { position: relative; padding-left: 30px; margin-bottom: 12px; font-size: 1.02rem; }
+    ul.limits li::before {
+      content: "\f071"; font-family: "Font Awesome 6 Free"; font-weight: 900;
+      position: absolute; left: 0; top: 2px; color: var(--muted); font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+
+  <button class="theme-toggle" type="button" aria-label="Switch to dark mode" title="Switch theme">
+    <i class="fas fa-moon" aria-hidden="true"></i>
+    <i class="fas fa-sun" aria-hidden="true"></i>
+  </button>
+
+  <!-- ================================ HERO ================================== -->
+  <header class="hero">
+    <div class="container">
+      <a class="award" href="https://xaiworldconference.com/2026/awards/"><i class="fas fa-trophy" aria-hidden="true"></i> Best Student Paper Award, XAI 2026</a>
+      <h1 class="title">Analyzing Error Sources in Global Feature Effect Estimation</h1>
+      <p class="subtitle">Where does the error in PD and ALE plots come from, and should you estimate them on training or holdout data?</p>
+
+      <p class="authors">
+        <a href="https://orcid.org/0009-0002-0392-4308">Timo Heiß</a><sup>1,2</sup>,
+        <a href="https://orcid.org/0009-0002-0683-4957">Coco Bögel</a><sup>1,2</sup>,
+        <a href="https://orcid.org/0000-0001-6002-6980">Bernd Bischl</a><sup>1,2</sup>,
+        <a href="https://orcid.org/0000-0001-5324-5966">Giuseppe Casalicchio</a><sup>1,2</sup>
+      </p>
+      <p class="affil"><sup>1</sup>LMU Munich, Munich, Germany &nbsp;&nbsp; <sup>2</sup>Munich Center for Machine Learning (MCML)</p>
+      <p class="venue">4th World Conference on eXplainable Artificial Intelligence (XAI 2026)<br>Explainable Artificial Intelligence, Communications in Computer and Information Science, Springer, pp. 53–77</p>
+
+      <div class="buttons">
+        <a class="btn" href="https://link.springer.com/chapter/10.1007/978-3-032-45467-6_4"><i class="fas fa-file-lines" aria-hidden="true"></i> Paper</a>
+        <a class="btn alt" href="https://arxiv.org/abs/2603.15057"><i class="fas fa-book-open" aria-hidden="true"></i> arXiv</a>
+        <a class="btn alt" href="https://arxiv.org/pdf/2603.15057"><i class="fas fa-file-pdf" aria-hidden="true"></i> PDF</a>
+        <a class="btn accent" href="https://github.com/slds-lmu/paper_2026_xai_feature_effects_code"><i class="fab fa-github" aria-hidden="true"></i> Code</a>
+        <a class="btn alt" href="https://mindfulmodeler.substack.com/p/train-or-test-for-feature-effect"><i class="fas fa-pen-nib" aria-hidden="true"></i> Blog Post</a>
+        <a class="btn alt" href="#bibtex"><i class="fas fa-quote-right" aria-hidden="true"></i> BibTeX</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- =============================== TEASER ================================= -->
+  <section class="teaser" style="border-bottom:none; padding-top:48px;">
+    <div class="container">
+      <p class="statement">Training or holdout data for PD and ALE? <span class="turn">The bias from training data is negligible in practice; sample size and model variance matter more.</span></p>
+      <p class="prose" style="text-align:center; margin-bottom:34px;">We split the error of an estimated feature effect into four parts. Two parts come from the model (its bias and its variance across refits). The other two come from estimating the effect on a finite dataset (estimation bias and estimation variance).</p>
+      <figure>
+        <img src="static/images/error_graph_cropped.png" alt="Diagram linking the true function f, the expected model E_F[f-hat], a fitted model f-hat, and the estimate on data, for PD (top row) and ALE (bottom row). Coloured bands between neighbouring quantities mark model bias, model variance, estimation bias, and estimation variance.">
+        <figcaption><b>The four error components.</b> Moving from the true effect (PD<sub>f</sub>, ALE<sub>f</sub>) to the estimate computed from data, model bias and model variance arise from the learner, while estimation bias and estimation variance arise from estimating the effect on a finite sample.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ============================== SUMMARY ================================= -->
+  <section>
+    <div class="container">
+      <h2>Abstract</h2>
+      <div class="prose">
+        <p>Global feature effects such as partial dependence (PD) and accumulated local effects (ALE) plots are widely used to interpret black-box models. However, they are only estimates of true underlying effects, and their reliability depends on multiple sources of error. Despite the popularity of global feature effects, these error sources are largely unexplored. In particular, the practically relevant question of whether to use training or holdout data to estimate feature effects remains unanswered. We address this gap by providing a systematic, estimator-level analysis that disentangles sources of bias and variance for PD and ALE. To this end, we derive a mean-squared-error decomposition that separates model bias, estimation bias, model variance, and estimation variance, and analyze their dependence on model characteristics, data selection, and sample size.</p>
+        <p>We validate our theoretical findings through an extensive simulation study across multiple data-generating processes, learners, estimation strategies (training data, validation data, and cross-validation), and sample sizes. Our results reveal that, while using holdout data is theoretically the cleanest, potential biases arising from the training data are empirically negligible and dominated by the impact of the usually higher sample size. The estimation variance depends on both the presence of interactions and the sample size, with ALE being particularly sensitive to the latter. Cross-validation-based estimation is a promising approach that reduces the model variance component, particularly for overfitting models. Our analysis provides a principled explanation of the sources of error in feature effect estimates and offers concrete guidance on choosing estimation strategies when interpreting machine learning models.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ KEY TAKEAWAYS ============================= -->
+  <section>
+    <div class="container">
+      <h2>Key Takeaways</h2>
+      <div class="cards">
+        <div class="card">
+          <div class="ico"><i class="fas fa-scale-balanced" aria-hidden="true"></i></div>
+          <h3>Holdout Is Cleaner in Theory</h3>
+          <p>On holdout data, the PD estimator's bias reduces to the model's bias averaged over the other features. On training data, an extra bias cannot be ruled out theoretically.</p>
+        </div>
+        <div class="card">
+          <div class="ico"><i class="fas fa-flask" aria-hidden="true"></i></div>
+          <h3>Training Data Is Fine in Practice</h3>
+          <p>In our simulations, this potential training-data bias is negligible, even for overfitting models. Training data usually has the larger sample, which makes it the better choice.</p>
+        </div>
+        <div class="card">
+          <div class="ico"><i class="fas fa-chart-line" aria-hidden="true"></i></div>
+          <h3>Sample Size Matters, Especially for ALE</h3>
+          <p>Estimation variance shrinks as 1/n for PD and with the expected inverse number of samples per bin for ALE, so ALE suffers more on small datasets.</p>
+        </div>
+        <div class="card">
+          <div class="ico"><i class="fas fa-layer-group" aria-hidden="true"></i></div>
+          <h3>Cross-Validation Reduces Variance</h3>
+          <p>Averaging feature effects over cross-validation folds lowers model variance, most clearly for overfitting models, and lowers estimation variance compared to a single validation set.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================= ERROR DECOMPOSITION ========================== -->
+  <section>
+    <div class="container">
+      <h2>The Error Decomposition</h2>
+
+      <p class="prose">We derive the mean squared error (MSE) of the PD and ALE <em>estimators</em> at a fixed feature value x<sub>S</sub>, averaging over both the random model fit and the random dataset used to estimate the effect. Prior work only decomposed the error of the theoretical PD.</p>
+
+      <div class="eq" role="math" aria-label="MSE equals squared bias plus model variance plus estimation variance; bias equals model bias plus estimation bias">
+        <div>MSE = Bias<sup>2</sup> + Model variance + Estimation variance</div>
+        <div>Bias = Model bias + Estimation bias</div>
+      </div>
+
+      <div class="dims dims4">
+        <div class="dim"><div class="letter">Model bias</div><div class="desc">For PD, the model's bias averaged over the distribution of the other features. For ALE, the accumulated local bias in the model's finite differences. It vanishes if the model is unbiased.</div></div>
+        <div class="dim"><div class="letter">Estimation bias</div><div class="desc">For PD, zero on holdout data. For ALE, it comes from empty bins and from discretization through binning. On training data, an additional bias cannot be ruled out.</div></div>
+        <div class="dim"><div class="letter">Model variance</div><div class="desc">Bounded from above by the average pointwise variance of the model (PD) or of its finite differences (ALE) across refits.</div></div>
+        <div class="dim"><div class="letter">Estimation variance</div><div class="desc">Decreases as 1/n for PD and scales with the expected inverse bin counts for ALE. For centered PD and for ALE, it is zero when the feature has no interactions in the model.</div></div>
+      </div>
+      <p class="prose" style="margin-top:22px;">Formal statements, assumptions, and proofs are in the <a href="https://link.springer.com/chapter/10.1007/978-3-032-45467-6_4">paper</a>. To measure each component in simulations, we also give Monte Carlo estimators that refit the model on M independent training sets and, for the estimation variance, redraw the estimation data R times per model.</p>
+    </div>
+  </section>
+
+  <!-- ============================ STUDY DESIGN ============================== -->
+  <section>
+    <div class="container">
+      <h2>Study Design</h2>
+      <p class="prose">The simulation study compares three ways of estimating PD and ALE, using ground-truth effects for reference. It asks how overfitting affects MSE, bias, and variance (RQ1), how model and estimation variance behave (RQ2), and how sample size affects the estimation error (RQ3).</p>
+      <div class="dims" style="margin-top:22px;">
+        <div class="dim"><div class="letter"><i class="fas fa-database" aria-hidden="true"></i></div><div class="name">Data settings</div><div class="desc"><em>SimpleNormalCorrelated</em> (correlation and an interaction), <em>Friedman1</em> (several non-linearities), and <em>Feynman I.29.16</em> (wave interference). Each has two dummy features and a signal-to-noise ratio of 5. Sample sizes are n = 1250 and n = 10000.</div></div>
+        <div class="dim"><div class="letter"><i class="fas fa-cubes" aria-hidden="true"></i></div><div class="name">Models</div><div class="desc">A GAM with main and pairwise interaction splines, and XGBoost. Each is run once with tuned (OT) and once with deliberately overfitting (OF) hyperparameters.</div></div>
+        <div class="dim"><div class="letter"><i class="fas fa-shuffle" aria-hidden="true"></i></div><div class="name">Estimation strategies</div><div class="desc"><b>Train:</b> fit and estimate on all n samples. <b>Val:</b> fit on 80%, estimate on the 20% holdout. <b>CV:</b> 5-fold, estimate on each held-out fold and average the five effects.</div></div>
+      </div>
+      <p class="prose" style="margin-top:22px;">Effects are evaluated at 100 grid points and centered. Ground-truth effects are estimated the same way on the true function with 10,000 fresh samples. Each combination is repeated M = 30 times, with R = 30 redraws per model for the variance decomposition.</p>
+    </div>
+  </section>
+
+  <!-- ============================== FINDINGS ================================ -->
+  <section>
+    <div class="container">
+      <h2>Findings</h2>
+
+      <h3 class="prose">RQ1: Training Data Does Not Add Noticeable Bias</h3>
+      <div class="prose">
+        <p>On <em>SimpleNormalCorrelated</em>, PD bias is similar across training, validation, and CV estimation and shows no systematic trend, so the training-data bias that theory could not exclude does not show up. MSE is lowest for training- or CV-based estimation. Validation-based estimation has slightly higher variance because it uses fewer samples.</p>
+        <p>ALE follows the same pattern but is more sensitive to sample size. On the small validation set, its variance rises substantially, and at small n its bias is often clearly lower on training data. For overfitting models, CV gives a substantial MSE reduction. For example, for overfitting XGBoost at n = 1250, the PD variance for x<sub>1</sub> drops from 0.0817 (train) and 0.0857 (val) to 0.0505 with CV.</p>
+      </div>
+
+      <h3 class="prose">RQ2: Cross-Validation Cuts Model Variance</h3>
+      <div class="prose">
+        <p>On <em>Friedman1</em>, estimation variance is consistently highest on the smaller validation set, and higher for ALE than for PD. For overfitting XGBoost and feature x<sub>1</sub>, the ALE estimation variance is 3.1399 on the validation set, compared to 0.5962 on training data and 0.5727 with CV. CV also lowers model variance, most visibly for overfitting models: for PD on x<sub>1</sub>, it drops to 0.0432 from 0.0833 (train) and 0.0974 (val).</p>
+      </div>
+
+      <h3 class="prose">RQ3: Estimation Error Shrinks with Sample Size, Sharply for ALE</h3>
+      <div class="grid2" style="margin-top:20px;">
+        <figure>
+          <img src="static/images/mean_estimation_error_f1_pdp.png" alt="Two log-log panels for PD on Friedman1, features x1 and x4, plotting mean estimation error against sample size n from 10 to one million, with 1/n and K/n reference lines. For x1 the error falls in parallel with the 1/n line; for x4 it stays near 1e-28 at all sample sizes.">
+          <figcaption><b>PD.</b> Mean estimation error on <em>Friedman1</em> for x<sub>1</sub> and x<sub>4</sub>; both axes log-scale.</figcaption>
+        </figure>
+        <figure>
+          <img src="static/images/mean_estimation_error_f1_ale.png" alt="Two log-log panels for ALE on Friedman1, features x1 and x4, plotting mean estimation error against sample size n, with 1/n and K/n reference lines. For x1 the error starts near the K/n line and approaches the slope of 1/n for large n; for x4 it drops abruptly by more than twenty orders of magnitude near n = 1000.">
+          <figcaption><b>ALE.</b> Mean estimation error on <em>Friedman1</em> for x<sub>1</sub> and x<sub>4</sub>; both axes log-scale.</figcaption>
+        </figure>
+      </div>
+      <div class="prose" style="margin-top:20px;">
+        <p>These curves compare estimates computed directly on the true function against analytical ground truth, so no model is involved and only the estimation error remains. For PD, the error of x<sub>1</sub>, which has interactions, falls at roughly 1/n. The error of x<sub>4</sub>, which has none, is negligible at every sample size, as expected for centered PD.</p>
+        <p>For ALE with interactions (x<sub>1</sub>), the error is closer to K/n (K = number of bins) at small n and moves toward 1/n as n grows. Without interactions (x<sub>4</sub>), the error drops sharply once n reaches K, possibly because every bin can then contain at least one sample.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== IMPLICATIONS & LIMITATIONS ======================= -->
+  <section>
+    <div class="container">
+      <h2>Practical Implications</h2>
+      <div class="prose">
+        <p>When estimating feature effects, holdout data is theoretically cleaner, but in our experiments using training data is safe and often preferable, because the larger sample reduces estimation error. CV-based estimation is a robust alternative, especially when a model may overfit and that cannot be ruled out through performance estimation.</p>
+      </div>
+      <a class="callout" href="https://mindfulmodeler.substack.com/p/train-or-test-for-feature-effect">
+        <i class="fas fa-pen-nib" aria-hidden="true"></i>
+        <span><b>Train or Test for Feature Effect Estimation? We Finally Have an Answer</b><br><span class="callout-sub">Blog post on the paper: guest post on <em>Mindful Modeler</em>, April 28, 2026</span></span>
+      </a>
+
+      <h3 class="prose" style="margin-top:40px;">Limitations</h3>
+      <ul class="limits">
+        <li>The empirical results are themselves estimates from finite repetitions. This can cause artifacts, such as estimated ALE estimation variance exceeding the estimated total variance.</li>
+        <li>The simulations cover only low-dimensional settings and two model classes (GAM and XGBoost).</li>
+        <li>Open theory questions: a tighter bias analysis for training-data estimation, a formal theory for CV-based estimation, and distribution shift between training and estimation data.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- =============================== CITATION =============================== -->
+  <section id="bibtex">
+    <div class="container">
+      <h2>Citation</h2>
+      <div class="code-block">
+        <button class="copy-btn" type="button" aria-label="Copy BibTeX"><i class="fas fa-copy" aria-hidden="true"></i> Copy</button>
+        <pre><code>@inproceedings{heiss2026analyzing,
+  title     = {Analyzing Error Sources in Global Feature Effect Estimation},
+  author    = {Hei{\ss}, Timo and B{\"o}gel, Coco and Bischl, Bernd and Casalicchio, Giuseppe},
+  booktitle = {Explainable Artificial Intelligence},
+  series    = {Communications in Computer and Information Science},
+  pages     = {53--77},
+  year      = {2026},
+  publisher = {Springer Nature Switzerland},
+  doi       = {10.1007/978-3-032-45467-6_4}
+}</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <p>Code and raw results on <a href="https://github.com/slds-lmu/paper_2026_xai_feature_effects_code">GitHub</a>.</p>
+  </footer>
+
+  <script>
+    // Theme toggle. No stored value means "follow the system", which is the
+    // initial default; clicking stores an explicit choice that overrides it.
+    (function () {
+      var root = document.documentElement;
+      var btn = document.querySelector('.theme-toggle');
+      if (!btn) return;
+      var mq = window.matchMedia('(prefers-color-scheme: dark)');
+
+      function isDark() {
+        var set = root.getAttribute('data-theme');
+        return set ? set === 'dark' : mq.matches;
+      }
+      function syncLabel() {
+        btn.setAttribute('aria-label', isDark() ? 'Switch to light mode' : 'Switch to dark mode');
+      }
+      btn.addEventListener('click', function () {
+        var next = isDark() ? 'light' : 'dark';
+        root.setAttribute('data-theme', next);
+        try { localStorage.setItem('theme', next); } catch (e) { /* storage blocked */ }
+        syncLabel();
+      });
+      // While following the system, track OS changes live.
+      mq.addEventListener('change', function () { if (!root.getAttribute('data-theme')) syncLabel(); });
+      syncLabel();
+    })();
+
+    // Copy buttons: each one copies the <code> inside its own .code-block.
+    document.querySelectorAll('.copy-btn').forEach(function (btn) {
+      var code = btn.closest('.code-block').querySelector('code');
+      btn.addEventListener('click', function () {
+        navigator.clipboard.writeText(code.innerText).then(function () {
+          btn.classList.add('copied');
+          btn.innerHTML = '<i class="fas fa-check"></i> Copied';
+          setTimeout(function () {
+            btn.classList.remove('copied');
+            btn.innerHTML = '<i class="fas fa-copy"></i> Copy';
+          }, 2000);
+        });
+      });
+    });
+
+    // Reveal-on-scroll for any element marked .reveal-group (see components.html).
+    (function () {
+      var groups = document.querySelectorAll('.reveal-group');
+      if (!groups.length) return;
+      if (!('IntersectionObserver' in window)) {
+        groups.forEach(function (g) { g.classList.add('in-view'); });
+        return;
+      }
+      var obs = new IntersectionObserver(function (entries) {
+        entries.forEach(function (e) {
+          if (e.isIntersecting) { e.target.classList.add('in-view'); obs.unobserve(e.target); }
+        });
+      }, { threshold: 0.45, rootMargin: '0px 0px -28% 0px' });
+      groups.forEach(function (g) { obs.observe(g); });
+    })();
+  </script>
+
+</body>
+</html>
